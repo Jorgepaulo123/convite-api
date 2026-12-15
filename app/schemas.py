@@ -1,4 +1,6 @@
 from datetime import datetime
+from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -157,6 +159,109 @@ class EventInfoOut(BaseModel):
 
 class EventInfoUpdate(BaseModel):
     event_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+
+
+class InvitationProgramItem(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    time: str = Field(min_length=1, max_length=40)
+
+
+class InvitationEventFields(BaseModel):
+    event_type: Literal["wedding", "graduation", "birthday"] = "wedding"
+    title: str = Field(min_length=1, max_length=120)
+    hosts: str = Field(min_length=1, max_length=200)
+    event_date: str | None = Field(default=None, max_length=40, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    event_time: str | None = Field(default=None, max_length=40)
+    venue: str | None = Field(default=None, max_length=200)
+    map_url: str | None = Field(default=None, max_length=1000)
+    description: str | None = Field(default=None, max_length=2000)
+    theme: Literal["gold", "rose", "blue"] = "gold"
+    hero_image: str | None = Field(default=None, max_length=500)
+    program: list[InvitationProgramItem] = Field(default_factory=list, max_length=20)
+    gift_info: str | None = Field(default=None, max_length=2000)
+    rsvp_enabled: bool = True
+
+    @field_validator("map_url")
+    @classmethod
+    def validate_map_url(cls, value: str | None) -> str | None:
+        return _validated_http_url(value)
+
+
+class InvitationEventCreate(InvitationEventFields):
+    pass
+
+
+class InvitationEventUpdate(BaseModel):
+    event_type: Literal["wedding", "graduation", "birthday"] | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=120)
+    hosts: str | None = Field(default=None, min_length=1, max_length=200)
+    event_date: str | None = Field(default=None, max_length=40, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    event_time: str | None = Field(default=None, max_length=40)
+    venue: str | None = Field(default=None, max_length=200)
+    map_url: str | None = Field(default=None, max_length=1000)
+    description: str | None = Field(default=None, max_length=2000)
+    theme: Literal["gold", "rose", "blue"] | None = None
+    hero_image: str | None = Field(default=None, max_length=500)
+    program: list[InvitationProgramItem] | None = Field(default=None, max_length=20)
+    gift_info: str | None = Field(default=None, max_length=2000)
+    rsvp_enabled: bool | None = None
+
+    @field_validator("map_url")
+    @classmethod
+    def validate_map_url(cls, value: str | None) -> str | None:
+        return _validated_http_url(value)
+
+
+class InvitationEventOut(InvitationEventFields):
+    slug: str
+
+    model_config = {"from_attributes": True}
+
+
+class InvitationEventCreated(InvitationEventOut):
+    edit_key: str
+
+
+class InvitationRsvpCreate(BaseModel):
+    guest_name: str = Field(min_length=1, max_length=120)
+    attending: bool
+    party_size: int = Field(default=1, ge=1, le=20)
+    contact: str | None = Field(default=None, max_length=120)
+    message: str | None = Field(default=None, max_length=500)
+
+    @field_validator("guest_name", "contact", "message")
+    @classmethod
+    def trim_optional_strings(cls, value: str | None) -> str | None:
+        return value.strip() if value is not None else None
+
+    @field_validator("guest_name")
+    @classmethod
+    def validate_guest_name(cls, value: str) -> str:
+        if not value:
+            raise ValueError("Introduza o seu nome.")
+        return value
+
+
+class InvitationRsvpOut(BaseModel):
+    id: int
+    guest_name: str
+    attending: bool
+    party_size: int
+    contact: str | None
+    message: str | None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+def _validated_http_url(value: str | None) -> str | None:
+    if value is None or not value.strip():
+        return None
+    normalized = value.strip()
+    parsed = urlsplit(normalized)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise ValueError("O link do mapa deve começar por http:// ou https://.")
+    return normalized
 
 
 class ProgramItemOut(BaseModel):

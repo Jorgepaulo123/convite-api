@@ -23,6 +23,7 @@ from app.routers import (
     event,
     gallery,
     guests,
+    invitations,
     interactions,
     program,
     screen,
@@ -68,6 +69,7 @@ app.add_middleware(
 app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
 
 app.include_router(guests.router, prefix="/api")
+app.include_router(invitations.router, prefix="/api")
 app.include_router(checkin.router, prefix="/api")
 app.include_router(book.router, prefix="/api")
 app.include_router(admin_public.router, prefix="/api")

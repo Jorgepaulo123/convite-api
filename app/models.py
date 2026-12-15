@@ -1,7 +1,7 @@
 from datetime import datetime
 from enum import Enum
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -100,6 +100,47 @@ class EventInfo(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True, default=1)
     event_date: Mapped[str] = mapped_column(String(10), nullable=False)
+
+
+class InvitationEvent(Base):
+    __tablename__ = "invitation_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    slug: Mapped[str] = mapped_column(String(100), unique=True, index=True, nullable=False)
+    edit_key_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    title: Mapped[str] = mapped_column(String(120), nullable=False)
+    hosts: Mapped[str] = mapped_column(String(200), nullable=False)
+    event_date: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    event_time: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    venue: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    map_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    theme: Mapped[str] = mapped_column(String(20), default="gold", nullable=False)
+    hero_image: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    program: Mapped[list[dict[str, str]]] = mapped_column(JSON, default=list, nullable=False)
+    gift_info: Mapped[str | None] = mapped_column(Text, nullable=True)
+    rsvp_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    rsvps: Mapped[list["InvitationRsvp"]] = relationship(
+        back_populates="event", cascade="all, delete-orphan"
+    )
+
+
+class InvitationRsvp(Base):
+    __tablename__ = "invitation_rsvps"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    event_id: Mapped[int] = mapped_column(ForeignKey("invitation_events.id"), index=True, nullable=False)
+    guest_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    attending: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    party_size: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    contact: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    message: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    event: Mapped["InvitationEvent"] = relationship(back_populates="rsvps")
 
 
 class BookStats(Base):
