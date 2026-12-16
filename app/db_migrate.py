@@ -100,6 +100,12 @@ def ensure_invitation_owner_column() -> None:
     if "invitation_events" not in insp.get_table_names():
         return
     columns = {column["name"] for column in insp.get_columns("invitation_events")}
-    if "owner_id" not in columns:
-        with engine.begin() as conn:
+    with engine.begin() as conn:
+        if "owner_id" not in columns:
             conn.execute(text("ALTER TABLE invitation_events ADD COLUMN owner_id INTEGER"))
+        conn.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_invitation_events_owner_id "
+                "ON invitation_events (owner_id)"
+            )
+        )

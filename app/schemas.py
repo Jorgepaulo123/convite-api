@@ -285,10 +285,6 @@ class InvitationEventOut(InvitationEventFields):
     model_config = {"from_attributes": True}
 
 
-class InvitationEventCreated(InvitationEventOut):
-    pass
-
-
 class InvitationRsvpCreate(BaseModel):
     guest_name: str = Field(min_length=1, max_length=120)
     attending: bool

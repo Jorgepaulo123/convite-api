@@ -1,7 +1,6 @@
 import hashlib
 import secrets
 import unicodedata
-from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile
 from sqlalchemy.orm import Session
@@ -12,7 +11,6 @@ from app.database import get_db
 from app.models import InvitationEvent, InvitationGalleryImage, InvitationRsvp, UserAccount
 from app.schemas import (
     InvitationEventCreate,
-    InvitationEventCreated,
     InvitationEventOut,
     InvitationGalleryImageOut,
     InvitationEventUpdate,
@@ -78,25 +76,24 @@ def _event_out(event: InvitationEvent) -> InvitationEventOut:
     )
 
 
-@router.post("", response_model=InvitationEventCreated, status_code=201)
+@router.post("", response_model=InvitationEventOut, status_code=201)
 def create_invitation(
     body: InvitationEventCreate,
     db: Session = Depends(get_db),
     account: UserAccount = Depends(require_account),
-) -> InvitationEventCreated:
+) -> InvitationEventOut:
     values = body.model_dump()
     values["program"] = [item.model_dump() for item in body.program]
-    edit_key = secrets.token_urlsafe(32)
     event = InvitationEvent(
         slug=_new_slug(body.title, db),
-        edit_key_hash=hashlib.sha256(edit_key.encode()).hexdigest(),
+        edit_key_hash=hashlib.sha256(secrets.token_urlsafe(32).encode()).hexdigest(),
         owner_id=account.id,
         **values,
     )
     db.add(event)
     db.commit()
     db.refresh(event)
-    return InvitationEventCreated(**_event_out(event).model_dump())
+    return _event_out(event)
 
 
 @router.get("/{slug}", response_model=InvitationEventOut)
