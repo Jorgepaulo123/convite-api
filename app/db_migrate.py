@@ -93,3 +93,13 @@ def ensure_guest_party_size_column() -> None:
     with engine.begin() as conn:
         conn.execute(text("ALTER TABLE guests ADD COLUMN party_size INTEGER DEFAULT 1"))
         conn.execute(text("UPDATE guests SET party_size = 1 WHERE party_size IS NULL"))
+
+
+def ensure_invitation_owner_column() -> None:
+    insp = inspect(engine)
+    if "invitation_events" not in insp.get_table_names():
+        return
+    columns = {column["name"] for column in insp.get_columns("invitation_events")}
+    if "owner_id" not in columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE invitation_events ADD COLUMN owner_id INTEGER"))

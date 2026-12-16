@@ -12,9 +12,11 @@ from app.db_migrate import (
     ensure_drink_order_guest_table_column,
     ensure_guest_checkin_column,
     ensure_guest_party_size_column,
+    ensure_invitation_owner_column,
     ensure_nullable_guest_ids,
 )
 from app.routers import (
+    accounts,
     admin,
     admin_public,
     book,
@@ -43,6 +45,7 @@ async def lifespan(_app: FastAPI):
     ensure_drink_category_column()
     ensure_drink_order_guest_table_column()
     ensure_nullable_guest_ids()
+    ensure_invitation_owner_column()
     db = SessionLocal()
     try:
         seed_event(db)
@@ -69,6 +72,7 @@ app.add_middleware(
 app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
 
 app.include_router(guests.router, prefix="/api")
+app.include_router(accounts.router, prefix="/api")
 app.include_router(invitations.router, prefix="/api")
 app.include_router(checkin.router, prefix="/api")
 app.include_router(book.router, prefix="/api")

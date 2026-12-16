@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import Literal
+import re
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, field_validator
@@ -161,6 +162,65 @@ class EventInfoUpdate(BaseModel):
     event_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
 
 
+class AccountRegister(BaseModel):
+    display_name: str = Field(min_length=2, max_length=120)
+    email: str = Field(min_length=5, max_length=254)
+    password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("display_name")
+    @classmethod
+    def trim_display_name(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 2:
+            raise ValueError("Introduza o seu nome.")
+        return value
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        value = value.strip().lower()
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", value):
+            raise ValueError("Introduza um endereço de email válido.")
+        return value
+
+
+class AccountLogin(BaseModel):
+    email: str = Field(min_length=5, max_length=254)
+    password: str = Field(min_length=1, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        value = value.strip().lower()
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", value):
+            raise ValueError("Introduza um endereço de email válido.")
+        return value
+
+
+class AccountPublic(BaseModel):
+    id: int
+    display_name: str
+    email: str
+
+    model_config = {"from_attributes": True}
+
+
+class AccountAuthOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    expires_in: int
+    account: AccountPublic
+
+
+class AccountEventOut(BaseModel):
+    slug: str
+    title: str
+    event_type: Literal["wedding", "graduation", "birthday"]
+    event_date: str | None
+
+    model_config = {"from_attributes": True}
+
+
 class InvitationProgramItem(BaseModel):
     title: str = Field(min_length=1, max_length=120)
     time: str = Field(min_length=1, max_length=40)
@@ -212,14 +272,21 @@ class InvitationEventUpdate(BaseModel):
         return _validated_http_url(value)
 
 
+class InvitationGalleryImageOut(BaseModel):
+    id: int
+    url: str
+    sort_order: int
+
+
 class InvitationEventOut(InvitationEventFields):
     slug: str
+    gallery: list[InvitationGalleryImageOut] = Field(default_factory=list)
 
     model_config = {"from_attributes": True}
 
 
 class InvitationEventCreated(InvitationEventOut):
-    edit_key: str
+    pass
 
 
 class InvitationRsvpCreate(BaseModel):

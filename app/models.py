@@ -7,6 +7,39 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database import Base
 
 
+class UserAccount(Base):
+    __tablename__ = "user_accounts"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    display_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    email: Mapped[str] = mapped_column(String(254), unique=True, index=True, nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(256), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    sessions: Mapped[list["AccountSession"]] = relationship(
+        back_populates="account", cascade="all, delete-orphan"
+    )
+    events: Mapped[list["InvitationEvent"]] = relationship(back_populates="owner")
+
+
+class AccountSession(Base):
+    __tablename__ = "account_sessions"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("user_accounts.id"), index=True, nullable=False
+    )
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    account: Mapped["UserAccount"] = relationship(back_populates="sessions")
+
+
 class RsvpStatus(str, Enum):
     pending = "pending"
     yes = "yes"
@@ -108,6 +141,9 @@ class InvitationEvent(Base):
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     slug: Mapped[str] = mapped_column(String(100), unique=True, index=True, nullable=False)
     edit_key_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    owner_id: Mapped[int | None] = mapped_column(
+        ForeignKey("user_accounts.id"), nullable=True, index=True
+    )
     event_type: Mapped[str] = mapped_column(String(20), nullable=False)
     title: Mapped[str] = mapped_column(String(120), nullable=False)
     hosts: Mapped[str] = mapped_column(String(200), nullable=False)
@@ -126,7 +162,28 @@ class InvitationEvent(Base):
     rsvps: Mapped[list["InvitationRsvp"]] = relationship(
         back_populates="event", cascade="all, delete-orphan"
     )
+    owner: Mapped[UserAccount | None] = relationship(back_populates="events")
+    gallery_images: Mapped[list["InvitationGalleryImage"]] = relationship(
+        back_populates="event",
+        cascade="all, delete-orphan",
+        order_by="InvitationGalleryImage.sort_order",
+    )
 
+
+class InvitationGalleryImage(Base):
+    __tablename__ = "invitation_gallery_images"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    event_id: Mapped[int] = mapped_column(
+        ForeignKey("invitation_events.id"), index=True, nullable=False
+    )
+    file_path: Mapped[str] = mapped_column(String(500), nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    event: Mapped["InvitationEvent"] = relationship(back_populates="gallery_images")
 
 class InvitationRsvp(Base):
     __tablename__ = "invitation_rsvps"
