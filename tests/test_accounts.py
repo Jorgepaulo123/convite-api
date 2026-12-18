@@ -7,9 +7,14 @@ from sqlalchemy.orm import sessionmaker
 
 from app.account_auth import get_optional_account
 from app.database import Base
-from app.models import UserAccount
-from app.routers.accounts import login_account, logout_account, register_account
-from app.schemas import AccountLogin, AccountRegister
+from app.models import InvitationEvent, InvitationRsvp, UserAccount
+from app.routers.accounts import (
+    list_account_events,
+    login_account,
+    logout_account,
+    register_account,
+)
+from app.schemas import AccountEventOut, AccountLogin, AccountRegister
 
 
 class AccountApiTests(unittest.TestCase):
@@ -78,6 +83,70 @@ class AccountApiTests(unittest.TestCase):
                 self.session,
             )
         self.assertEqual(invalid_login.exception.status_code, 401)
+
+    def test_account_event_dashboard_reports_people_by_rsvp_status(self) -> None:
+        account = register_account(
+            AccountRegister(
+                display_name="Ana",
+                email="ana@example.com",
+                password="safe-password-123",
+            ),
+            self.session,
+        ).account
+        event = InvitationEvent(
+            slug="ana-e-paulo",
+            edit_key_hash="0" * 64,
+            owner_id=account.id,
+            event_type="wedding",
+            title="Ana e Paulo",
+            hosts="Ana e Paulo",
+            event_date="2027-06-12",
+        )
+        self.session.add(event)
+        self.session.flush()
+        self.session.add_all(
+            [
+                InvitationRsvp(
+                    event_id=event.id,
+                    guest_name="João",
+                    attending=True,
+                    party_size=3,
+                ),
+                InvitationRsvp(
+                    event_id=event.id,
+                    guest_name="Maria",
+                    attending=False,
+                    party_size=2,
+                ),
+            ]
+        )
+        other_account = UserAccount(
+            display_name="Rui",
+            email="rui@example.com",
+            password_hash="test-password-hash",
+        )
+        self.session.add(other_account)
+        self.session.flush()
+        self.session.add(
+            InvitationEvent(
+                slug="rui-aniversario",
+                edit_key_hash="1" * 64,
+                owner_id=other_account.id,
+                event_type="birthday",
+                title="Aniversário do Rui",
+                hosts="Rui",
+            )
+        )
+        self.session.commit()
+
+        dashboard_events = list_account_events(account, self.session)
+
+        self.assertEqual(len(dashboard_events), 1)
+        self.assertIsInstance(dashboard_events[0], AccountEventOut)
+        self.assertEqual(dashboard_events[0].accepted_people, 3)
+        self.assertEqual(dashboard_events[0].declined_people, 2)
+        self.assertEqual(dashboard_events[0].response_count, 2)
+        self.assertTrue(dashboard_events[0].rsvp_enabled)
 
 
 if __name__ == "__main__":

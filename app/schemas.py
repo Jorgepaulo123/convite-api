@@ -217,6 +217,10 @@ class AccountEventOut(BaseModel):
     title: str
     event_type: Literal["wedding", "graduation", "birthday"]
     event_date: str | None
+    accepted_people: int = 0
+    declined_people: int = 0
+    response_count: int = 0
+    rsvp_enabled: bool = True
 
     model_config = {"from_attributes": True}
 

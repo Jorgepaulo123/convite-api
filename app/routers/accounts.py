@@ -1,6 +1,8 @@
 import hashlib
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import case, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -13,7 +15,7 @@ from app.account_auth import (
     verify_password,
 )
 from app.database import get_db
-from app.models import AccountSession, InvitationEvent, UserAccount
+from app.models import AccountSession, InvitationEvent, InvitationRsvp, UserAccount
 from app.schemas import (
     AccountAuthOut,
     AccountEventOut,
@@ -21,7 +23,6 @@ from app.schemas import (
     AccountPublic,
     AccountRegister,
 )
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 router = APIRouter(prefix="/auth", tags=["accounts"])
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -92,13 +93,52 @@ def get_current_account(
 def list_account_events(
     account: UserAccount = Depends(require_account),
     db: Session = Depends(get_db),
-) -> list[InvitationEvent]:
-    return (
-        db.query(InvitationEvent)
+) -> list[AccountEventOut]:
+    rsvp_counts = (
+        db.query(
+            InvitationRsvp.event_id.label("event_id"),
+            func.sum(
+                case(
+                    (InvitationRsvp.attending.is_(True), InvitationRsvp.party_size),
+                    else_=0,
+                )
+            ).label("accepted_people"),
+            func.sum(
+                case(
+                    (InvitationRsvp.attending.is_(False), InvitationRsvp.party_size),
+                    else_=0,
+                )
+            ).label("declined_people"),
+            func.count(InvitationRsvp.id).label("response_count"),
+        )
+        .group_by(InvitationRsvp.event_id)
+        .subquery()
+    )
+    rows = (
+        db.query(
+            InvitationEvent,
+            func.coalesce(rsvp_counts.c.accepted_people, 0),
+            func.coalesce(rsvp_counts.c.declined_people, 0),
+            func.coalesce(rsvp_counts.c.response_count, 0),
+        )
+        .outerjoin(rsvp_counts, rsvp_counts.c.event_id == InvitationEvent.id)
         .filter(InvitationEvent.owner_id == account.id)
         .order_by(InvitationEvent.created_at.desc())
         .all()
     )
+    return [
+        AccountEventOut(
+            slug=event.slug,
+            title=event.title,
+            event_type=event.event_type,
+            event_date=event.event_date,
+            accepted_people=accepted_people,
+            declined_people=declined_people,
+            response_count=response_count,
+            rsvp_enabled=event.rsvp_enabled,
+        )
+        for event, accepted_people, declined_people, response_count in rows
+    ]
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
